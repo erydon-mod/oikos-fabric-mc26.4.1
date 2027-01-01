@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "oikos:walnut_gothic_four_poster_bed",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "oikos:walnut_gothic_four_poster_bed",
+            "state": {
+              "part": "head",
+              "section": "0"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

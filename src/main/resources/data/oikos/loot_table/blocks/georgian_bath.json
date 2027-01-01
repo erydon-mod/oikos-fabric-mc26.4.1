@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "oikos:georgian_bath",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "oikos:georgian_bath",
+            "state": {
+              "secondary": "false"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

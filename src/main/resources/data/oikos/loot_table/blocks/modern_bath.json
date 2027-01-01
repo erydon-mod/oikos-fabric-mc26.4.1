@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "oikos:modern_bath",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "oikos:modern_bath",
+            "state": {
+              "secondary": "false"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "oikos",
+  "version": "${version}",
+  "name": "ERYDON Oikos",
+  "description": "Architectural woodwork, furniture, lighting and hidden passages in oak, walnut and ebony for the ERYDON Collection.",
+  "authors": ["Oliver"],
+  "contact": {
+    "homepage": "https://erydon.co.uk",
+    "sources": "https://github.com/erydon-mod/oikos",
+    "issues": "https://github.com/erydon-mod/oikos/issues"
+  },
+  "license": "LicenseRef-Oliver-Restricted-1.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.oliver.oikos.options.Options", "com.oliver.oikos.Oikos"],
+    "client": [
+      "com.oliver.oikos.options.OptionsClient",
+      "com.oliver.oikos.client.RendererNotice",
+      "com.oliver.oikos.client.OikosClient"
+    ]
+  },
+  "accessWidener": "oikos.accesswidener",
+  "mixins": [
+    "oikos.cabinets.mixins.json",
+    {"config": "oikos.doors.mixins.json", "environment": "client"}
+  ],
+  "custom": {
+    "erydon:family_compatibility_generation": 3
+  },
+  "suggests": {
+    "axiom": "*"
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "${minecraft_version}",
+    "java": ">=25",
+    "fabric-api": ">=${fabric_api_version}"
+  }
+}

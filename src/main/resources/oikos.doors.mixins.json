@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.oliver.oikos.mixin.client",
+  "compatibilityLevel": "JAVA_25",
+  "plugin": "com.oliver.oikos.OikosMixinPlugin",
+  "client": ["CuboidItemModelAccessor", "ClientWorldDoorMixin", "WorldRendererDoorMixin", "DoorTargetMixin", "DoorInteractionMixin",
+    "BlockBreakParticlesMixin"],
+  "injectors": {"defaultRequire": 1}
+}

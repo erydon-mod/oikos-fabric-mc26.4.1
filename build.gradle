@@ -1,0 +1,167 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
+}
+
+loom { accessWidenerPath = file('src/main/resources/oikos.accesswidener') }
+
+group = maven_group
+version = mod_version
+
+// Allow separate verification runs outside synchronised folders.
+def localBuild = providers.gradleProperty('oikosBuildDir').orNull
+if (localBuild != null) layout.buildDirectory.set(file(localBuild))
+
+def generation = family_compatibility_generation.toInteger()
+if (generation < 1 || !(mod_version ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
+    throw new GradleException('Use a positive compatibility generation and a three-part mod version.')
+}
+
+base {
+    archivesName = "oikos-fabric-mc${minecraft_version}-compat${generation}"
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testImplementation "org.mockito:mockito-core:5.20.0"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+    testRuntimeOnly "net.fabricmc:fabric-loader-junit:${loader_version}"
+}
+
+// Integration fixtures are opt-in and live outside the source checkout.
+def integrationPath = providers.gradleProperty('oikosTestMods').orNull
+if (integrationPath) {
+    def fixtures = fileTree(integrationPath) { include '*.jar' }
+    def ids = ['axiom', 'sodium', 'iris', 'lithium'].findAll { id ->
+        fixtures.files.any { it.name == id + '.jar' }
+    }
+    if (ids.empty) throw new GradleException('No recognised Oikos integration fixtures.')
+    tasks.named('test') {
+        inputs.files(fixtures)
+        systemProperty 'oikos.requiredMods', ids.join(',')
+        systemProperty 'fabric.addMods', fixtures.asPath
+    }
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+tasks.named('processResources') {
+    // Synced worktrees can retain empty texture folders after a finish is retired.
+    includeEmptyDirs = false
+    def metadata = [
+        version: project.version.toString(),
+        minecraft_version: minecraft_version,
+        loader_version: loader_version,
+        fabric_api_version: fabric_api_version
+    ]
+    inputs.properties(metadata)
+    inputs.property('generation', generation)
+    filteringCharset = 'UTF-8'
+    filesMatching('fabric.mod.json') {
+        // The raw metadata must remain valid JSON, including the numeric generation.
+        def manifest = new groovy.json.JsonSlurper().parse(file)
+        if (manifest.custom['erydon:family_compatibility_generation'] != generation) {
+            throw new GradleException('Compatibility generation differs between fabric.mod.json and gradle.properties.')
+        }
+        expand(metadata)
+    }
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // The full furniture and light mesh tests share a single Fabric test worker.
+    maxHeapSize = '1G'
+    testLogging { exceptionFormat = 'full' }
+    afterSuite { suite, result ->
+        if (result.exceptions && !suite.className) {
+            result.exceptions.each { error -> logger.error("Test suite failed in " + suite.name, error) }
+        }
+    }
+    workingDir = layout.buildDirectory.dir('test-runtime').get().asFile
+    doFirst { workingDir.mkdirs() }
+    systemProperty 'java.awt.headless', 'true'
+}
+
+tasks.named('jar') {
+    includeEmptyDirs = false
+    from('LICENSE', 'THIRD_PARTY_NOTICES.md')
+    from('LICENSES') { into 'LICENSES' }
+}
+
+// Item definitions are separate from model geometry since 1.21.4.
+// Generate them from the canonical item models.
+def itemDefinitions = layout.buildDirectory.dir('generated/itemDefinitions')
+def generateItemDefinitions = tasks.register('generateItemDefinitions') {
+    def models = fileTree('src/main/resources/assets/oikos/models/item') { include '*.json' }
+    inputs.files(models).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(itemDefinitions)
+    doLast {
+        def output = itemDefinitions.get().dir('assets/oikos/items').asFile
+        output.deleteDir()
+        output.mkdirs()
+        models.each { model ->
+            def id = model.name.substring(0, model.name.length() - 5)
+            new File(output, model.name).setText(groovy.json.JsonOutput.toJson([
+                    model: [type: 'minecraft:model', model: "oikos:item/${id}"]
+            ]) + '\n', 'UTF-8')
+        }
+    }
+}
+
+tasks.named('processResources') {
+    from(generateItemDefinitions)
+}
+
+// Only the dedicated server task loads the GameTest entry point.
+def testWorld
+def cleanTestWorld = tasks.register('cleanBathTapTestWorld') {
+    doLast {
+        if (testWorld != null && testWorld.parentFile == file(System.getProperty('java.io.tmpdir')).canonicalFile
+                && testWorld.name.startsWith('oikos-gametest-')) {
+            project.delete(testWorld)
+        }
+    }
+}
+tasks.register('verifyBathTapBoundary', JavaExec) {
+    group = 'verification'
+    finalizedBy cleanTestWorld
+    description = 'Exercise bath tap lookups at a real unloaded chunk boundary on a disposable server.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.test.runtimeClasspath + files('src/gametest/resources')
+    mainClass = 'net.fabricmc.loader.impl.launch.knot.KnotServer'
+    args 'nogui'
+    maxHeapSize = '1536m'
+    jvmArgs '-XX:ActiveProcessorCount=2'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'fabric.development', 'true'
+    systemProperty 'fabric-api.gametest', 'true'
+    def report = layout.buildDirectory.file('test-results/bath-tap-boundary/result.xml')
+    systemProperty 'fabric-api.gametest.report-file', report.get().asFile.absolutePath
+    doFirst {
+        report.get().asFile.parentFile.mkdirs()
+        java.nio.file.Files.deleteIfExists(report.get().asFile.toPath())
+        testWorld = java.nio.file.Files.createTempDirectory('oikos-gametest-').toFile().canonicalFile
+        workingDir testWorld
+        new File(testWorld, 'server.properties').text = 'server-ip=127.0.0.1\nserver-port=0\n'
+    }
+    doLast {
+        def cases = new groovy.xml.XmlSlurper().parse(report.get().asFile).depthFirst().findAll { it.name() == 'testcase' }
+        def expected = ['minecraft:always_pass', 'oikos_gametest:bath_tap_game_test_unloaded_edge']
+        if (cases.collect { it.@name.text() }.sort() != expected
+                || cases.any { it.failure.size() || it.error.size() || it.skipped.size() }) {
+            throw new GradleException("Unexpected result in ${report.get().asFile}")
+        }
+    }
+}
